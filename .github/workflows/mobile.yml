@@ -43,13 +43,17 @@ jobs:
           cache: gradle
       - name: Prepare SDK and NDK
         run: |
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;29.0.14206865'
+          if [[ ! -d "$ANDROID_HOME/platforms/android-36" || ! -x "$ANDROID_HOME/build-tools/36.0.0/aapt2" || ! -d "$ANDROID_HOME/ndk/29.0.14206865" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;29.0.14206865'
+          fi
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
       - run: pnpm android
+      - name: Check APK contents and report download sizes
+        run: python3 scripts/check-apks.py dist --unsigned
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-intermediate
-          path: dist/SealTrace-unsigned.apk
+          path: dist/SealTrace*-unsigned.apk
           compression-level: 0
           retention-days: 1
           if-no-files-found: error
@@ -69,7 +73,7 @@ jobs:
       - name: Select Android build tools
         run: |
           if [ ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]; then
-            sdkmanager 'build-tools;36.0.0'
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.0.0'
           fi
       - name: Sign and verify fixed signing identity
         shell: bash
@@ -84,12 +88,21 @@ jobs:
           printf '%s' "$STORE" | base64 --decode > "$key"
           unset STORE
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
-          "$signer" sign --ks "$key" --ks-key-alias sealtrace --ks-pass env:PASSWORD \
-            --out SealTrace.apk SealTrace-unsigned.apk
+          for name in SealTrace SealTrace-arm64; do
+            "$signer" sign --ks "$key" --ks-key-alias sealtrace --ks-pass env:PASSWORD \
+              --out "$name.apk" "$name-unsigned.apk"
+          done
           unset PASSWORD
-          "$signer" verify --verbose --print-certs SealTrace.apk | tee verification.txt
-          grep -Fx 'Signer #1 certificate SHA-256 digest: a38577a91611bc59cd37b571d5647ba9fba42513b56940d3611764d74482c374' verification.txt
-          sha256sum SealTrace.apk
+          for apk in SealTrace.apk SealTrace-arm64.apk; do
+            "$signer" verify --verbose --print-certs "$apk" | tee verification.txt
+            grep -Fx 'Signer #1 certificate SHA-256 digest: a38577a91611bc59cd37b571d5647ba9fba42513b56940d3611764d74482c374' verification.txt
+            sha256sum "$apk"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: SealTrace-arm64.apk
+          archive: false
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           path: SealTrace.apk

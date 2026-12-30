@@ -10,6 +10,7 @@ test -x "$app/SealTrace"
 test -s "$app/nsh/bundle.nshc"
 plutil -extract com\\.apple\\.developer\\.nfc\\.readersession\\.iso7816\\.select-identifiers.0 raw "$app/Info.plist" | grep -x A0000002471001
 staging=$(mktemp -d "$PWD/.build/package.XXXXXX")
+trap 'rm -rf "$staging"' EXIT
 mkdir -p "$staging/Payload" dist
 ditto "$app" "$staging/Payload/SealTrace.app"
 ditto -c -k --keepParent --norsrc "$staging/Payload" "$PWD/dist/SealTrace-unsigned.ipa"

@@ -32,7 +32,9 @@ if [[ "$1" == android ]]; then
   gomobile bind -target=android/arm64,android/amd64,android/arm -androidapi=26 \
     -javapkg io.github.jiayx -trimpath -ldflags="-s -w" -o .build/core.aar ./core
   android/gradlew -p android --no-daemon :app:assembleRelease
-  cp android/app/build/outputs/apk/release/app-release-unsigned.apk dist/SealTrace-unsigned.apk
+  apks=android/app/build/outputs/apk
+  cp "$apks/universal/release/app-universal-release-unsigned.apk" dist/SealTrace-unsigned.apk
+  cp "$apks/arm64/release/app-arm64-release-unsigned.apk" dist/SealTrace-arm64-unsigned.apk
   if [[ -f "${SEALTRACE_KEYS:-$HOME/.local/share/sealtrace-signing}/sealtrace.p12" ]]; then
     bash scripts/sign-android.sh
   fi

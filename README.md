@@ -26,7 +26,7 @@
 
 ## 安装
 
-- **Android 8.0 及以上**。下载 `SealTrace.apk`，按系统提示安装。正式构建使用固定项目密钥签名，支持覆盖升级。发布证书 SHA-256 指纹为 `A3:85:77:A9:16:11:BC:59:CD:37:B5:71:D5:64:7B:A9:FB:A4:25:13:B5:69:40:D3:61:17:64:D7:44:82:C3:74`。
+- **Android 8.0 及以上**。64 位 ARM 手机优先下载 [SealTrace-arm64.apk](https://github.com/jiayx/sealtrace/releases/latest/download/SealTrace-arm64.apk)（约 27 MiB）。32 位 ARM、x86_64 设备或不确定架构时下载 [SealTrace.apk](https://github.com/jiayx/sealtrace/releases/latest/download/SealTrace.apk)（约 80 MiB）。两种包功能相同，通用版额外包含两套架构的原生库。正式构建使用固定项目密钥签名，支持覆盖升级。发布证书 SHA-256 指纹为 `A3:85:77:A9:16:11:BC:59:CD:37:B5:71:D5:64:7B:A9:FB:A4:25:13:B5:69:40:D3:61:17:64:D7:44:82:C3:74`。
 - **iPhone，iOS 15 及以上**。`SealTrace-unsigned.ipa` 是未签名的 arm64 设备包，不能直接安装。需要使用具备 Near Field Communication Tag Reading 能力的 App ID、签名证书和匹配的描述文件签名。重签时保留 [TAG 权限](ios/SealTrace.entitlements) 和 [ISO 7816 应用标识](ios/Info.plist)。也可按下方步骤用 Xcode 运行到已注册的 iPhone。
 - 模拟器可用于检查界面和清单查询。实体护照的感应距离、芯片兼容性及读卡成功率需要用真机验证。
 
@@ -70,7 +70,9 @@ pnpm preview
 pnpm android
 ```
 
-默认生成 `dist/SealTrace-unsigned.apk`。若 `SEALTRACE_KEYS` 指向含有 `sealtrace.p12` 和 `password` 的私有目录，脚本还会生成 `dist/SealTrace.apk`。密钥别名为 `sealtrace`，口令文件只含一行。密钥不得放进源码仓库。
+默认生成 `dist/SealTrace-arm64-unsigned.apk` 和 `dist/SealTrace-unsigned.apk`。若 `SEALTRACE_KEYS`（默认 `~/.local/share/sealtrace-signing`）指向含有 `sealtrace.p12` 和 `password` 的私有目录，脚本还会生成两份已签名 APK。密钥别名为 `sealtrace`，口令文件只含一行。密钥不得放进源码仓库。
+
+运行 `python3 scripts/check-apks.py dist --unsigned` 可核查两份 APK 的架构、nsh 资源和 ARM64 库是否一致，并统计各部分压缩后的体积。检查已签名包时去掉 `--unsigned`。
 
 ### iOS
 
