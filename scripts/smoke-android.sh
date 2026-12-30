@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 app=io.github.jiayx.sealtrace
+# Keep the menu item and both list rows visible on the CI emulator.
+adb shell wm size 1080x2400
+adb shell wm density 400
 adb install -r SealTrace.apk
 adb shell am start -W -n "$app/.MainActivity"
 sleep 4
