@@ -1,0 +1,8 @@
+{
+  "size": 33,
+  "glyphSize": 24,
+  "stroke": 1.85,
+  "background": "#075C50",
+  "gold": "#F2DFA5",
+  "path": "M3 6Q3 4 5 4H19Q21 4 21 6V18Q21 20 19 20H5Q3 20 3 18ZM3 12H8M16 12H21M16 12a4 4 0 1 1-8 0a4 4 0 1 1 8 0"
+}

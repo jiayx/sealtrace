@@ -1,5 +1,6 @@
 import { signal, Text, View, type Signal, type InputRef } from "nsh";
 import { Input } from "nsh/base";
+import mark from "./mark.json";
 import { color, Cover, Icon } from "./Art";
 import { Action, Link, copy, heading, note, row } from "./Controls";
 import type { Flow } from "./flow";
@@ -39,8 +40,8 @@ export function Form(props: { flow: Flow }) {
   return <View style={{ gap: 20 }}>
     <View style={{ ...row, justifyContent: "space-between" }}>
       <View style={row}>
-        <View style={{ width: 33, height: 33, borderRadius: 10, justifyContent: "center", alignItems: "center", backgroundColor: "#075C50" }}>
-          <Icon name="chip" size={24} tint={color.gold} />
+        <View style={{ width: mark.size, height: mark.size, borderRadius: 10, justifyContent: "center", alignItems: "center", backgroundColor: mark.background }}>
+          <Icon name="chip" size={mark.glyphSize} tint={mark.gold} />
         </View>
         <Text style={{ color: color.ink, fontSize: 21, fontWeight: "700" }}>签迹</Text>
         <Text style={{ fontSize: 15, color: color.teal, fontWeight: "600" }}>SealTrace</Text>

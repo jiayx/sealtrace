@@ -4,6 +4,7 @@
   "private": true,
   "packageManager": "pnpm@12.3.4",
   "scripts": {
+    "icons": "swift scripts/icon.swift",
     "test": "bash scripts/build.sh test",
     "android": "bash scripts/build.sh android",
     "ios": "bash scripts/build.sh ios",

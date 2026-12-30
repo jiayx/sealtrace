@@ -1,8 +1,9 @@
 import { Canvas, Path2D, type CanvasRenderingContext2D as Context } from "nsh";
+import mark from "./mark.json";
 
 export const color = {
   paper: "#F5F7F4", ink: "#162F2D", muted: "#556B67", teal: "#07695B", mint: "#DDF1E9",
-  line: "#D8E1DC", white: "#FFFFFF", gold: "#F2DFA5", red: "#AC332F", amber: "#885018",
+  line: "#D8E1DC", white: "#FFFFFF", gold: mark.gold, red: "#AC332F", amber: "#885018",
 };
 const circle = Math.PI * 2;
 
@@ -15,7 +16,7 @@ function rounded(c: Context, x: number, y: number, w: number, h: number, r: numb
 
 const paths = {
   help: "M9 9a3 3 0 1 1 4.5 2.6Q12 12.4 12 14M12 17h.01M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0",
-  chip: "M3 6Q3 4 5 4H19Q21 4 21 6V18Q21 20 19 20H5Q3 20 3 18ZM3 12H8M16 12H21M16 12a4 4 0 1 1-8 0a4 4 0 1 1 8 0",
+  chip: mark.path,
   lock: "M5 12Q5 10 7 10H17Q19 10 19 12V19Q19 21 17 21H7Q5 21 5 19ZM8 10V7a4 4 0 0 1 8 0V10M12 14V17",
   nfc: "M5 9Q8 12 5 15M9 6Q15 12 9 18M13 3Q22 12 13 21M2 12H2.1",
   close: "M6 6L18 18M18 6L6 18",
@@ -33,7 +34,7 @@ export function Icon(props: { name: keyof typeof paths; size?: number; tint?: st
   return <Canvas style={{ width: side, height: side, flexShrink: 0 }}
     draw={(c) => {
       c.scale(side / 24, side / 24);
-      c.lineWidth = 1.85;
+      c.lineWidth = props.name === "chip" ? mark.stroke : 1.85;
       c.lineJoin = c.lineCap = "round";
       c.strokeStyle = props.tint ?? color.teal;
       c.stroke(new Path2D(paths[props.name]));
