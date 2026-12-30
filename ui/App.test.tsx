@@ -98,6 +98,28 @@ test("cancelled scans never resurrect results", async () => {
   expect(app.host.calls().some((c) => c.name === "check")).toBe(false);
 });
 
+test("unrecognized, incomplete or mismatched replies never show a certificate verdict", async () => {
+  const responses = [
+    { ...data, verdict: "new-status" },
+    { ...data, verdict: "sources" },
+    { ...data, serial: undefined },
+    { ...data, selected: "123" },
+    { ...data, sources: [{ ...list, state: "expired" }] },
+  ];
+  let response = 0;
+  const app = await open("./App.tsx", { host: { handlers: {
+    scan: () => "ready", check: () => JSON.stringify(responses[response++]),
+  } } });
+  await fill(app);
+  for (let i = 0; i < responses.length; i++) {
+    await app.press(i === 0 ? "开始 NFC 扫描" : "重新查询");
+    expect(app.shows("无法判断吊销状态")).toBe(true);
+    expect(app.shows("未列入吊销清单")).toBe(false);
+    expect(app.shows("签发证书已吊销")).toBe(false);
+  }
+  expect(response).toBe(responses.length);
+});
+
 test("unsupported device offers a safe explanation and editing", async () => {
   const app = await open("./App.tsx", { host: { handlers: { scan: () => "unsupported" } } });
   await fill(app);

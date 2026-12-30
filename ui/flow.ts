@@ -11,6 +11,24 @@ export type Report = {
   revokedAt?: string; expires?: string; sources: Source[];
 };
 
+// A missing, mismatched or future host response must never become a
+// "not listed" result by falling through the view's display logic.
+function parseReport(json: string, onlyLists: boolean): Report {
+  const report = JSON.parse(json) as Report;
+  if (!Array.isArray(report.sources) || !report.sources.every((s) =>
+    typeof s.url === "string" && typeof s.state === "string")) throw new Error("invalid sources");
+  if (report.verdict === "unknown") return report;
+  if (typeof report.selected !== "string" || !report.selected || !report.sources.some((s) =>
+    s.state === "verified" && s.number === report.selected)) throw new Error("missing verified list");
+  if (onlyLists) {
+    if (report.verdict !== "sources" || report.serial) throw new Error("unexpected passport result");
+  } else if ((report.verdict !== "revoked" && report.verdict !== "notListed") ||
+             typeof report.serial !== "string" || !/^[0-9A-F]+$/.test(report.serial)) {
+    throw new Error("invalid certificate result");
+  }
+  return report;
+}
+
 type Screen = "form" | "help" | "scanning" | "loading" | "failure" | "report" | "sources";
 
 export function validDate(s: string) {
@@ -86,8 +104,7 @@ export function createFlow() {
     let result: Report;
     try {
       const json = await host.call<string>(onlyLists ? "sources" : "check", null, { timeout: 20000 });
-      result = JSON.parse(json) as Report;
-      if (!Array.isArray(result.sources)) throw new Error("invalid response");
+      result = parseReport(json, onlyLists);
     } catch {
       result = { verdict: "unknown", checkedAt: "", reason: "internal", sources: [] };
     }

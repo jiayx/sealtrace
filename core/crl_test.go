@@ -3,11 +3,13 @@ package core
 import (
 	"bytes"
 	"encoding/json/v2"
+	"io"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 )
@@ -144,6 +146,33 @@ func TestDownloads(t *testing.T) {
 		if (path == "/valid") != bytes.Equal(got, raw) {
 			t.Fatal(path)
 		}
+	}
+}
+
+type testTransport func(*http.Request) (*http.Response, error)
+
+func (f testTransport) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+func TestCertificateDataStaysOnDevice(t *testing.T) {
+	raw, s := snapshot(t)
+	card := testScan(s, big.NewInt(0x12345678))
+	var mu sync.Mutex
+	var urls []string
+	transport := testTransport(func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodGet || req.Body != nil ||
+			len(req.Header) != 1 || req.Header.Get("Cache-Control") != "no-cache" {
+			t.Error("unexpected outbound data")
+		}
+		mu.Lock()
+		urls = append(urls, req.URL.String())
+		mu.Unlock()
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(raw))}, nil
+	})
+	r := query(t.Context(), &http.Client{Transport: transport}, card)
+	slices.Sort(urls)
+	want := []string{"https://pkddownload1.icao.int/CRLs/CHN_CHN.crl", "https://pkddownload2.icao.int/CRLs/CHN.crl"}
+	if !slices.Equal(urls, want) || r.Serial != "12345678" {
+		t.Fatal("expected two fixed URLs and a local serial number")
 	}
 }
 
