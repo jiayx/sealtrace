@@ -1,0 +1,13 @@
+{
+  "name": "sealtrace",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@12.3.4",
+  "scripts": {
+    "test": "bash scripts/build.sh test",
+    "android": "bash scripts/build.sh android",
+    "ios": "bash scripts/build.sh ios",
+    "preview": "bash scripts/build.sh preview",
+    "test:live": "SEALTRACE_LIVE=1 go test -count=1 -v ./core -run TestLiveMirrors"
+  }
+}

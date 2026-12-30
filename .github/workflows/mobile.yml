@@ -1,0 +1,152 @@
+name: Mobile
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUILD_NUMBER: ${{ github.run_number }}
+
+jobs:
+  verify:
+    name: Test NFC, CRLs and NSH
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm test
+
+  android:
+    name: Build Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Prepare SDK and NDK
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;29.0.14206865'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - run: pnpm android
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-intermediate
+          path: dist/SealTrace-unsigned.apk
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  sign:
+    name: Sign APK
+    needs: [verify, android]
+    if: github.repository == 'jiayx/sealtrace' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # No checkout, build scripts, third-party build tools or Gradle plugins in
+    # the signing job. Secrets are available only in the apksigner step.
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-intermediate
+      - name: Select Android build tools
+        run: |
+          if [ ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]; then
+            sdkmanager 'build-tools;36.0.0'
+          fi
+      - name: Sign and verify fixed signing identity
+        shell: bash
+        env:
+          STORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/key.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$STORE" | base64 --decode > "$key"
+          unset STORE
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$signer" sign --ks "$key" --ks-key-alias sealtrace --ks-pass env:PASSWORD \
+            --out SealTrace.apk SealTrace-unsigned.apk
+          unset PASSWORD
+          "$signer" verify --verbose --print-certs SealTrace.apk | tee verification.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: a38577a91611bc59cd37b571d5647ba9fba42513b56940d3611764d74482c374' verification.txt
+          sha256sum SealTrace.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: SealTrace.apk
+          archive: false
+          if-no-files-found: error
+
+  ios:
+    name: Build unsigned iPhone IPA
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Build release for arm64 devices
+        run: |
+          xcodebuild -version
+          pnpm ios
+          test -s .build/ios/Build/Products/Release-iphoneos/SealTrace.app/Assets.car
+          shasum -a 256 dist/SealTrace-unsigned.ipa
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: dist/SealTrace-unsigned.ipa
+          archive: false
+          if-no-files-found: error
+      - name: Launch the NSH app in an iPhone simulator
+        run: bash scripts/smoke-ios.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: iPhone-preview
+          path: .build/iphone.png
+          if-no-files-found: warn
+
+  android-smoke:
+    name: Launch signed APK
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: SealTrace.apk
+          skip-decompress: true
+      - name: Enable emulator hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: bash scripts/smoke-android.sh

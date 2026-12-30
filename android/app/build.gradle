@@ -1,0 +1,39 @@
+plugins {
+    id 'com.android.application' version '9.0.1'
+}
+
+android {
+    namespace 'io.github.jiayx.sealtrace'
+    compileSdk 36
+    ndkVersion '29.0.14206865'
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
+
+    defaultConfig {
+        applicationId 'io.github.jiayx.sealtrace'
+        minSdk 26
+        targetSdk 36
+        versionCode Integer.parseInt(System.getenv('BUILD_NUMBER') ?: '1')
+        versionName '1.0.0'
+    }
+
+    sourceSets {
+        main.assets.srcDirs = ['../../.build/assets']
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    // apksigner runs in an isolated job, never in the Gradle build process.
+    buildTypes {
+        release {
+            minifyEnabled false
+            debuggable false
+        }
+    }
+}
+
+dependencies {
+    implementation files('../../.build/nsh-embed-android/nsh.aar', '../../.build/core.aar')
+}

@@ -1,0 +1,18 @@
+name: Set up SealTrace
+description: Pin Go and pnpm and cache only checksum-verified binary archives.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+        cache-dependency-path: go.sum
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with:
+        run_install: false
+    - run: pnpm install --frozen-lockfile
+      shell: bash
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .build/downloads
+        key: ${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('scripts/tools.sh') }}
