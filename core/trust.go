@@ -1,5 +1,5 @@
-// Package core is SealTrace's mobile binding. Only a verified certificate
-// reference lives past an NFC session. No personal data enters the CRL client.
+// Package core reads the signed document and verifies revocation lists.
+// Only certificate references survive reading. No MRZ data enters the CRL client.
 package core
 
 import (
@@ -17,8 +17,7 @@ import (
 )
 
 func init() {
-	// Protocol diagnostics can contain APDUs. This library is the app's
-	// entire Go runtime. Never forward Go or gmrtd logs to device logs.
+	// Protocol diagnostics can contain APDUs. Keep them out of device logs.
 	slog.SetDefault(slog.New(slog.DiscardHandler))
 }
 

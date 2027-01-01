@@ -1,31 +1,38 @@
-name: Mobile
+name: Mobile release
 on:
   push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: read
 
 concurrency:
   group: mobile-${{ github.ref }}
-  cancel-in-progress: true
-
-env:
-  BUILD_NUMBER: ${{ github.run_number }}
+  cancel-in-progress: false
 
 jobs:
   verify:
-    name: Test NFC, CRLs and NSH
+    name: Test MyGo, NFC and CRLs
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
-      - run: pnpm test
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Match the version tag to mygo.json
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$GITHUB_REF_NAME" = "v$(jq -r .version mygo.json)"
+      - name: Run offline verification and UI interaction tests
+        run: |
+          go mod download
+          go mod verify
+          go vet ./...
+          go test -race -count=1 ./...
 
   android:
     name: Build Android
@@ -35,25 +42,33 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .build/gradle/caches/modules-2
+            .build/gradle/wrapper/dists
+          key: gradle-mygo-${{ runner.os }}-${{ hashFiles('go.sum', 'scripts/android.init.gradle') }}
       - name: Prepare SDK and NDK
         run: |
           if [[ ! -d "$ANDROID_HOME/platforms/android-36" || ! -x "$ANDROID_HOME/build-tools/36.0.0/aapt2" || ! -d "$ANDROID_HOME/ndk/29.0.14206865" ]]; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;29.0.14206865'
           fi
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
-      - run: pnpm android
+      - run: ./scripts/build.sh android
       - name: Check APK contents and report download sizes
-        run: python3 scripts/check-apks.py dist --unsigned
+        run: python3 scripts/check-apks.py dist --intermediate
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-intermediate
-          path: dist/SealTrace*-unsigned.apk
+          path: dist/SealTrace*-intermediate.apk
           compression-level: 0
           retention-days: 1
           if-no-files-found: error
@@ -61,7 +76,7 @@ jobs:
   sign:
     name: Sign APK
     needs: [verify, android]
-    if: github.repository == 'jiayx/sealtrace' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.repository == 'jiayx/sealtrace' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # No checkout, build scripts, third-party build tools or Gradle plugins in
@@ -90,12 +105,14 @@ jobs:
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           for name in SealTrace SealTrace-arm64; do
             "$signer" sign --ks "$key" --ks-key-alias sealtrace --ks-pass env:PASSWORD \
-              --out "$name.apk" "$name-unsigned.apk"
+              --out "$name.apk" "$name-intermediate.apk"
           done
           unset PASSWORD
           for apk in SealTrace.apk SealTrace-arm64.apk; do
             "$signer" verify --verbose --print-certs "$apk" | tee verification.txt
             grep -Fx 'Signer #1 certificate SHA-256 digest: a38577a91611bc59cd37b571d5647ba9fba42513b56940d3611764d74482c374' verification.txt
+            grep -Fx 'Number of signers: 1' verification.txt
+            "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
             sha256sum "$apk"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -117,19 +134,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Build release for arm64 devices
         run: |
           xcodebuild -version
-          pnpm ios
-          test -s .build/ios/Build/Products/Release-iphoneos/SealTrace.app/Assets.car
-          shasum -a 256 dist/SealTrace-unsigned.ipa
+          ./scripts/build.sh ios
+          ./scripts/check-ipa.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           path: dist/SealTrace-unsigned.ipa
           archive: false
           if-no-files-found: error
-      - name: Launch the NSH app in an iPhone simulator
+      - name: Launch the MyGo app in an iPhone simulator
         run: bash scripts/smoke-ios.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -139,7 +158,7 @@ jobs:
           if-no-files-found: warn
 
   android-smoke:
-    name: Launch signed APK
+    name: Test upgrade and CRL lookup
     needs: sign
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -151,6 +170,10 @@ jobs:
         with:
           name: SealTrace.apk
           skip-decompress: true
+      - name: Verify the published NSH upgrade baseline
+        run: |
+          curl --retry 3 -fsSL -o previous.apk 'https://github.com/jiayx/sealtrace/releases/download/v1.0.0/SealTrace.apk'
+          echo 'dd805276d3ba155e7e19c4ffccc91aeff88d3e0965f5597a16b9393b5e9b1f2e  previous.apk' | sha256sum -c -
       - name: Enable emulator hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -163,3 +186,37 @@ jobs:
           target: default
           disable-animations: true
           script: bash scripts/smoke-android.sh
+
+  release:
+    name: Publish verified mobile packages
+    needs: [verify, sign, ios, android-smoke]
+    if: github.repository == 'jiayx/sealtrace' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: SealTrace-arm64.apk
+          skip-decompress: true
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: SealTrace.apk
+          skip-decompress: true
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: SealTrace-unsigned.ipa
+          skip-decompress: true
+          path: dist
+      - name: Prepare checksums and release notes
+        run: python3 scripts/release.py
+      - name: Verify uploaded assets before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/publish.sh

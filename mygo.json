@@ -1,0 +1,29 @@
+{
+  "name": "SealTrace",
+  "slug": "sealtrace",
+  "identifier": "io.github.jiayx.sealtrace",
+  "version": "1.1.0",
+  "main": "./cmd/sealtrace",
+  "out": "build",
+  "icon": "icon/icon.png",
+  "ios": {
+    "minimumSystemVersion": "17.0",
+    "distribution": "unsigned",
+    "orientations": ["portrait"],
+    "infoPlist": {
+      "CFBundleDisplayName": "签迹",
+      "UIUserInterfaceStyle": "Light",
+      "CFBundleDevelopmentRegion": "zh_CN",
+      "CFBundleLocalizations": ["zh-Hans"]
+    },
+    "launchScreen": {"background": "#F5F7F4", "image": "icon/icon.png"}
+  },
+  "android": {
+    "minSdk": 26,
+    "launcherAlias": "io.github.jiayx.sealtrace.MainActivity",
+    "adaptiveIcon": {"foreground": "icon/foreground.png", "background": "#075C50"},
+    "splash": "#F5F7F4",
+    "extractNativeLibs": true,
+    "gradle": {"networkTimeout": 120000}
+  }
+}

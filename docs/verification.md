@@ -2,11 +2,18 @@
 
 ## 从芯片到证书
 
-1. [nsh](https://github.com/longbridge/nsh) 采集并校验号码与日期。使用者确认扫描后，通过宿主的 `scan` 接口交给系统 NFC 会话。iOS 配置 ISO 7816 AID `A0000002471001`，Android 使用 ISO-DEP 读卡模式。
+1. [MyGo 原生界面](../cmd/sealtrace) 校验号码和日期。用户确认扫描后，[NFC 插件](../internal/nfc) 打开系统读卡会话。协议运算在 Go 中完成，平台插件只接收会话标识、APDU 和固定的进度或状态码。iOS 配置 ISO 7816 AID `A0000002471001`，Android 使用 ISO-DEP 读卡模式。
 2. [读卡实现](../core/reader.go) 读取 EF.CardAccess，按芯片能力选择 PACE 或 BAC。若 PACE 已实际尝试并失败，停止扫描。建立安全报文通道后读取 EF.SOD。选用 PACE-CAM 时还可能读取 EF.CardSecurity。不读 DG1、DG2、DG3 等个人数据组。
 3. [验签实现](../core/trust.go) 解析 EF.SOD 中的 CMS SignedData。只接受单一签名者，按 SignerInfo 选择实际签名证书，验证签名内容、签名属性、证书用途和签发链接，并核对签发者名称。不接受芯片自带的根证书作为信任来源。
 4. 信任材料来自锁定的 [gmrtd v1.17.0](https://github.com/gmrtd/gmrtd/blob/v1.17.0/cms/csca.go) 中的德国 BSI 与荷兰 NPKD 主列表。分别按库内的根证书验证两份列表，再取两份都包含、通过自签名检查且属于中国内地护照签发机构的 CSCA 证书。中国香港、澳门和内地使用相同国家代码，不能只比较 CN。参见 [ICAO PKD 常见问题](https://www.icao.int/icao-pkd/frequently-asked-questions)。
 5. 读卡结束时仅保留核对所需的证书引用信息。核验签名文件不能证明实体芯片未被复制，也未对护照个人资料做完整的被动认证、主动认证或持证人身份识别。
+
+## 会话与隐私
+
+- NFC 会话最长 60 秒，单次传输最长 8 秒。取消、离开应用或超时后，Go 会请求关闭对应的读卡器，并丢弃旧会话的回调。
+- [Swift](../internal/nfc/ios/PassportPlugin.swift) 在主队列串行切换会话，使用 Core NFC 的异步回调。iOS 应用失去焦点时遮盖预览。
+- [Kotlin](../internal/nfc/android/PassportPlugin.kt) 在独立线程上读写 IsoDep。Android 使用 `FLAG_SECURE`，离开前台时关闭读卡器。构建时移除未使用的通知和前台服务声明，关闭应用备份与明文网络访问。
+- 清空表单、完成查询或切入后台后，界面移除对应数据。Go 的内存由运行时回收，本工具不承诺内存逐字节覆写。请使用信任的系统和输入法。
 
 ## 清单选择
 
@@ -23,8 +30,8 @@
 
 ```sh
 openssl crl -inform DER -in core/testdata/china-13834.crl -noout -issuer -lastupdate -nextupdate -crlnumber
-pnpm test
-pnpm test:live
+go test -race ./...
+SEALTRACE_LIVE=1 go test -count=1 -v -run TestLiveMirrors ./core
 ```
 
 真机验收建议使用经授权的测试护照。不要上传证件照片、芯片文件、APDU 或密钥。

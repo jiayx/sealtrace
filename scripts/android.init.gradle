@@ -1,0 +1,21 @@
+// Project-local GRADLE_USER_HOME. MyGo 1.0.0-beta.19 adds notifications
+// and an unused foreground service even when no app code requests them.
+// Adjust only the temporary merged input for SealTrace, never the SDK.
+def path = System.getenv('ORG_GRADLE_PROJECT_mygoManifest')
+if (!path || System.getenv('ORG_GRADLE_PROJECT_mygoApplicationId') != 'io.github.jiayx.sealtrace') return
+def manifest = new File(path)
+def xml = manifest.getText('UTF-8')
+if (xml.contains('android:allowBackup="false"')) return
+assert xml.contains('android.permission.POST_NOTIFICATIONS')
+assert xml.contains('<application') && xml.contains('<activity')
+xml = xml.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ')
+    .replace('android:label="${mygoAppName}"', 'android:label="签迹"')
+    .replace('android:name="android.permission.POST_NOTIFICATIONS"', 'android:name="android.permission.POST_NOTIFICATIONS" tools:node="remove"')
+    .replace('<application', '''<uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+    <application android:allowBackup="false" android:usesCleartextTraffic="false"''')
+    .replace('<activity\n', '''<service android:name="dev.mygo.KeepRunningService" tools:node="remove" />
+        <receiver android:name="dev.mygo.NotificationActionReceiver" tools:node="remove" />
+        <activity
+''')
+manifest.setText(xml, 'UTF-8')

@@ -1,7 +1,0 @@
-{
-  "name": "SealTrace",
-  "id": "io.github.jiayx.sealtrace",
-  "version": "1.0.0",
-  "build": 1,
-  "capabilities": { "host": ["scan", "check", "sources", "cancel"] }
-}

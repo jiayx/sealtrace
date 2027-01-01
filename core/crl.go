@@ -3,46 +3,37 @@ package core
 import (
 	"bytes"
 	"crypto/x509"
-	"encoding/json/v2"
 	"fmt"
 	"slices"
 	"time"
 )
 
-type source struct {
-	URL     string `json:"url"`
-	State   string `json:"state"`
-	Number  string `json:"number,omitempty"`
-	Issued  string `json:"issued,omitempty"`
-	Next    string `json:"next,omitempty"`
-	Entries int    `json:"entries"`
+type Source struct {
+	URL     string
+	State   string
+	Number  string
+	Issued  string
+	Next    string
+	Entries int
 	list    *x509.RevocationList
 }
 
-type report struct {
-	Verdict   string   `json:"verdict"`
-	Reason    string   `json:"reason,omitempty"`
-	Protocol  string   `json:"protocol,omitempty"`
-	Serial    string   `json:"serial,omitempty"`
-	Expires   string   `json:"expires,omitempty"`
-	RevokedAt string   `json:"revokedAt,omitempty"`
-	CheckedAt string   `json:"checkedAt"`
-	Selected  string   `json:"selected,omitempty"`
-	Sources   []source `json:"sources"`
-}
-
-func (r report) encode() string {
-	b, err := json.Marshal(r)
-	if err != nil {
-		return `{"verdict":"unknown","reason":"internal","sources":[]}`
-	}
-	return string(b)
+type Report struct {
+	Verdict   string
+	Reason    string
+	Protocol  string
+	Serial    string
+	Expires   string
+	RevokedAt string
+	CheckedAt string
+	Selected  string
+	Sources   []Source
 }
 
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
-func (a *authorities) inspect(url string, data []byte, now time.Time) source {
-	out := source{URL: url, State: "invalid"}
+func (a *authorities) inspect(url string, data []byte, now time.Time) Source {
+	out := Source{URL: url, State: "invalid"}
 	crl, err := x509.ParseRevocationList(data)
 	if err != nil || !bytes.Equal(crl.Raw, data) || crl.Number == nil || crl.Number.Sign() < 0 ||
 		len(crl.AuthorityKeyId) == 0 || !crl.NextUpdate.After(crl.ThisUpdate) {
@@ -66,11 +57,11 @@ func (a *authorities) inspect(url string, data []byte, now time.Time) source {
 	}
 	for _, entry := range crl.RevokedCertificateEntries {
 		if entry.SerialNumber.Sign() <= 0 || entry.ReasonCode == 8 || entry.RevocationTime.After(crl.ThisUpdate) {
-			return source{URL: url, State: "invalid"}
+			return Source{URL: url, State: "invalid"}
 		}
 		for _, ext := range entry.Extensions {
 			if ext.Critical || ext.Id.String() == "2.5.29.29" {
-				return source{URL: url, State: "invalid"}
+				return Source{URL: url, State: "invalid"}
 			}
 		}
 	}
@@ -92,8 +83,8 @@ func (a *authorities) inspect(url string, data []byte, now time.Time) source {
 
 // Both endpoints publish the same complete list. CSCA keys roll over,
 // so the CRL's AKI identifies its signer, not necessarily the DSC's issuer key.
-func decide(card *Scan, sources []source, now time.Time) report {
-	r := report{Verdict: "unknown", CheckedAt: stamp(now), Sources: sources}
+func decide(card *Scan, sources []Source, now time.Time) Report {
+	r := Report{Verdict: "unknown", CheckedAt: stamp(now), Sources: sources}
 	if card != nil {
 		if card.status != "ready" || card.serial == nil {
 			r.Reason = "untrusted"

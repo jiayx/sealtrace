@@ -37,9 +37,12 @@ func (l *link) Transceive(_, _, _, _ int, _ []byte, _ int, command []byte) []byt
 }
 
 var numberPattern = regexp.MustCompile(`^[A-Z0-9]{9}$`)
+
+func ValidNumber(value string) bool { return numberPattern.MatchString(value) }
+
 var datePattern = regexp.MustCompile(`^[0-9]{6}$`)
 
-func validDate(value string) bool {
+func ValidDate(value string) bool {
 	if !datePattern.MatchString(value) {
 		return false
 	}
@@ -59,7 +62,7 @@ func Read(tag Tag, number, birth, expiry string) (result *Scan) {
 			result = failure("interrupted")
 		}
 	}()
-	if tag == nil || !numberPattern.MatchString(number) || !validDate(birth) || !validDate(expiry) {
+	if tag == nil || !ValidNumber(number) || !ValidDate(birth) || !ValidDate(expiry) {
 		return failure("invalidInput")
 	}
 	key, err := password.NewPasswordMrzi(number, birth, expiry)

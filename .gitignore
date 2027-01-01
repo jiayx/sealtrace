@@ -16,3 +16,4 @@ xcuserdata/
 **/build/
 dist/
 node_modules/
+.mygo/

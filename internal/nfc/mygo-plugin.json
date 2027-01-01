@@ -1,0 +1,20 @@
+{
+  "mobile": {
+    "id": "passport",
+    "ios": {
+      "sources": ["ios/*.swift"],
+      "class": "PassportPlugin",
+      "frameworks": ["CoreNFC"],
+      "infoPlist": {
+        "NFCReaderUsageDescription": "读取电子护照中的签名文件，在本机核对签发证书的吊销状态。",
+        "com.apple.developer.nfc.readersession.iso7816.select-identifiers": ["A0000002471001"]
+      },
+      "entitlements": {"com.apple.developer.nfc.readersession.formats": ["TAG"]}
+    },
+    "android": {
+      "sources": ["android/*.kt"],
+      "class": "PassportPlugin",
+      "permissions": ["NFC"]
+    }
+  }
+}

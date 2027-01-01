@@ -41,10 +41,10 @@ func download(ctx context.Context, c *http.Client, url string) []byte {
 	return raw
 }
 
-func query(ctx context.Context, c *http.Client, card *Scan) report {
+func query(ctx context.Context, c *http.Client, card *Scan) Report {
 	a, err := trusted()
 	if err != nil {
-		return report{Verdict: "unknown", Reason: "trustError"}
+		return Report{Verdict: "unknown", Reason: "trustError"}
 	}
 	var files [len(endpoints)][]byte
 	var wg sync.WaitGroup
@@ -53,10 +53,10 @@ func query(ctx context.Context, c *http.Client, card *Scan) report {
 	}
 	wg.Wait()
 	now := time.Now()
-	results := make([]source, len(files))
+	results := make([]Source, len(files))
 	for i, raw := range files {
 		if len(raw) == 0 {
-			results[i] = source{URL: endpoints[i], State: "unavailable"}
+			results[i] = Source{URL: endpoints[i], State: "unavailable"}
 		} else {
 			results[i] = a.inspect(endpoints[i], raw, now)
 		}
@@ -65,12 +65,12 @@ func query(ctx context.Context, c *http.Client, card *Scan) report {
 }
 
 // Sources verifies the two public lists without accessing a passport.
-func Sources() string { return query(context.Background(), client, nil).encode() }
+func Sources(ctx context.Context) Report { return query(ctx, client, nil) }
 
 // Check downloads both lists and performs the comparison only on the device.
-func (s *Scan) Check() string {
+func (s *Scan) Check(ctx context.Context) Report {
 	if s == nil || s.status != "ready" {
-		return report{Verdict: "unknown", Reason: "untrusted"}.encode()
+		return Report{Verdict: "unknown", Reason: "untrusted"}
 	}
-	return query(context.Background(), client, s).encode()
+	return query(ctx, client, s)
 }

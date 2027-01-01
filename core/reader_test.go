@@ -174,7 +174,7 @@ func TestSignedSecurityObject(t *testing.T) {
 			t.Fatal(err)
 		}
 		src := testCA.inspect("fixture", raw, now)
-		got := decide(card, []source{src}, now)
+		got := decide(card, []Source{src}, now)
 		if got.Verdict != expected || got.Serial != "0BADC0DE" {
 			t.Fatal(got)
 		}

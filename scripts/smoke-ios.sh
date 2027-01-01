@@ -1,18 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
+mkdir -p .build
+./scripts/build.sh ios/simulator
 device=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
-phones = [d["udid"] for os, devices in json.load(sys.stdin)["devices"].items()
-          if ".iOS-" in os for d in devices if d["name"].startswith("iPhone")]
-print(phones[-1])')
+phones = [(tuple(int(v) for v in os.split(".iOS-")[-1].split("-")), d["name"]=="iPhone 16e", d["udid"])
+          for os,devices in json.load(sys.stdin)["devices"].items() if ".iOS-" in os
+          for d in devices if d["name"].startswith("iPhone") and d["state"]=="Shutdown"]
+print(max(phones)[-1])')
 xcrun simctl boot "$device"
 trap 'xcrun simctl shutdown "$device" || true' EXIT
-xcodebuild -project ios/SealTrace.xcodeproj -target SealTrace -configuration Release \
-  -sdk iphonesimulator ARCHS=arm64 SYMROOT="$PWD/.build/sim/Products" OBJROOT="$PWD/.build/sim/Intermediates" \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
 xcrun simctl bootstatus "$device" -b
-xcrun simctl install "$device" .build/sim/Products/Release-iphonesimulator/SealTrace.app
+xcrun simctl install "$device" build/ios-simulator/SealTrace.app
 xcrun simctl launch "$device" io.github.jiayx.sealtrace
-sleep 5
-xcrun simctl io "$device" screenshot .build/iphone.png
-xcrun simctl spawn "$device" launchctl list | grep 'io.github.jiayx.sealtrace' | grep -E '^[0-9]+'
+swiftc scripts/check-screen.swift -o .build/check-screen
+for attempt in {1..12}; do
+  sleep 3
+  xcrun simctl io "$device" screenshot .build/iphone.png
+  if .build/check-screen .build/iphone.png; then
+    xcrun simctl spawn "$device" launchctl list | grep 'io.github.jiayx.sealtrace' | grep -E '^[0-9]+'
+    exit 0
+  fi
+done
+echo "The MyGo passport form did not appear" >&2
+exit 1
