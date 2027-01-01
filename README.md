@@ -72,7 +72,7 @@ SEALTRACE_LIVE=1 go test -count=1 -v -run TestLiveMirrors ./core
 
 ### Android
 
-安装 JDK 17、Android SDK 36、Build Tools 36.0.0 和 NDK 29.0.14206865，设置 `ANDROID_HOME` 和 `ANDROID_NDK_HOME`。
+安装 JDK 17、Android SDK 36、Command-line Tools (latest)、Build Tools 36.0.0 和 NDK 29.0.14206865，设置 `ANDROID_HOME` 和 `ANDROID_NDK_HOME`。验包脚本通过 `apkanalyzer` 读取 APK 中的实际清单，核对启动入口、包名和权限。
 
 ```sh
 ./scripts/build.sh android

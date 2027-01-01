@@ -4,12 +4,15 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
+import xml.etree.ElementTree as ET
 from zipfile import ZIP_DEFLATED, ZipFile
 
 config = json.loads(Path("mygo.json").read_text())
-tools = Path(os.environ["ANDROID_HOME"]) / "build-tools/36.0.0"
+sdk = Path(os.environ["ANDROID_HOME"])
+tools = sdk / "build-tools/36.0.0"
+analyzer = sdk / "cmdline-tools/latest/bin/apkanalyzer"
+android = "{http://schemas.android.com/apk/res/android}"
 package = config["identifier"]
 version = config["version"]
 major, minor, patch = map(int, version.split("."))
@@ -27,6 +30,38 @@ def require(condition, message):
         raise SystemExit(message)
 
 
+def check_manifest(path):
+    # aapt2 dump badging omits activity-alias launchers and can omit
+    # application-label for literal labels. Inspect the packaged XML instead.
+    tree = ET.fromstring(subprocess.check_output([analyzer, "manifest", "print", path]))
+    require(tree.get("package") == package and tree.get(android + "versionCode") == str(code)
+            and tree.get(android + "versionName") == version, "Incorrect package ID or version")
+    app = tree.find("application")
+    require(app is not None and app.get(android + "label") == "签迹", "Incorrect app label")
+    require(app.get(android + "debuggable", "false") == "false", "Debug application")
+    for flag in ("allowBackup", "usesCleartextTraffic"):
+        require(app.get(android + flag) == "false", f"{flag} must be off")
+    target = "dev.mygo.MyGoActivity"
+    require(any(a.get(android + "name") == target for a in app.findall("activity")), "Missing MyGo activity")
+    launchers = []
+    for entry in list(app.findall("activity")) + list(app.findall("activity-alias")):
+        for intent in entry.findall("intent-filter"):
+            actions = {a.get(android + "name") for a in intent.findall("action")}
+            categories = {c.get(android + "name") for c in intent.findall("category")}
+            if "android.intent.action.MAIN" in actions and "android.intent.category.LAUNCHER" in categories:
+                launchers.append(entry)
+    require(len(launchers) == 1 and launchers[0].tag == "activity-alias"
+            and launchers[0].get(android + "name") == package + ".MainActivity"
+            and launchers[0].get(android + "targetActivity") == target
+            and launchers[0].get(android + "exported") == "true", "Incorrect launcher alias or target")
+    require(any(f.get(android + "name") == "android.hardware.nfc" and f.get(android + "required") == "false"
+                for f in tree.findall("uses-feature")), "Missing optional NFC declaration")
+    perms = {e.get(android + "name") for e in tree if e.tag.startswith("uses-permission")}
+    require(perms <= allowed and {"android.permission.NFC", "android.permission.INTERNET"} <= perms,
+            f"Unexpected permissions: {perms}")
+    return perms
+
+
 def inspect(path, abis):
     required = {f"lib/{abi}/libmygoapp.so" for abi in abis}
     notice = "assets/resources/THIRD-PARTY.txt"
@@ -42,19 +77,7 @@ def inspect(path, abis):
             file = apk.getinfo(name)
             require(file.file_size > 0 and file.compress_type == ZIP_DEFLATED, f"{name}: empty or uncompressed")
         digest = hashlib.sha256(apk.read("lib/arm64-v8a/libmygoapp.so")).hexdigest()
-    badging = subprocess.check_output([tools / "aapt2", "dump", "badging", path], text=True)
-    require(f"package: name='{package}' versionCode='{code}' versionName='{version}'" in badging,
-            "Incorrect package ID or version")
-    require("application-label:'签迹'" in badging and f"launchable-activity: name='{package}.MainActivity'" in badging,
-            "Incorrect launcher or app label")
-    require("application-debuggable" not in badging, "Debug application")
-    perms = set(re.findall(r"^uses-permission(?:-\S+)?: name='([^']+)'", badging, re.M))
-    require(not (perms - allowed) and {"android.permission.NFC", "android.permission.INTERNET"} <= perms,
-            f"Unexpected permissions: {perms}")
-    manifest = subprocess.check_output([tools / "aapt2", "dump", "xmltree", "--file", "AndroidManifest.xml", path], text=True)
-    for flag in ("allowBackup", "usesCleartextTraffic"):
-        require(re.search(rf"android:{flag}[^\n]*=(?:\(type 0x12\))?(?:0x0\b|false)", manifest), f"{flag} must be off")
-    require("android.hardware.nfc" in manifest and "dev.mygo.MyGoActivity" in manifest, "Missing MyGo or NFC")
+    perms = check_manifest(path)
     subprocess.run([tools / "zipalign", "-c", "-P", "16", "4", path], check=True)
     print(f"{path.name}: {path.stat().st_size / 2**20:.2f} MiB, {version} ({code}), {sorted(abis)}")
     print("Permissions:", ", ".join(sorted(perms)))

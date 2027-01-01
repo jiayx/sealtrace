@@ -30,9 +30,18 @@ def labels(tree):
         yield node.get("text", "") + node.get("content-desc", ""), node
 
 def screen(wanted):
+    entries = []
     for _ in range(12):
-        adb("shell", "uiautomator", "dump", "/sdcard/sealtrace.xml")
-        tree = ET.fromstring(adb("exec-out", "cat", "/sdcard/sealtrace.xml"))
+        # A cold emulator can be between windows while accessibility attaches.
+        # Use only a fresh dump and never mistake a previous screen for this one.
+        try:
+            path = f"/sdcard/sealtrace-{time.monotonic_ns()}.xml"
+            adb("shell", "uiautomator", "dump", path)
+            tree = ET.fromstring(adb("exec-out", "cat", path))
+        except (subprocess.SubprocessError, ET.ParseError) as error:
+            print("Retrying screen check", error)
+            time.sleep(1)
+            continue
         entries = list(labels(tree))
         if all(any(token in label for label, _ in entries) for token in wanted):
             return entries
