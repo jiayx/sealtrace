@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/mobile"
 )
 
 var (
@@ -23,7 +24,11 @@ func (a *app) view() {
 	a.post = c.Post
 	a.blur = c.Blur
 	compact := ui.NewMemo(func() bool { return c.Size().Get().Width < 365 })
-	ui.Themed(ui.LightTheme()).Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(paper), s.TextColor(ink)).Children(func() {
+	// The root paints behind the transparent system bars, outside the safe area.
+	theme := ui.LightTheme().WithAccent(teal)
+	theme.Background, theme.Text = paper, ink
+	c.SetTheme(theme)
+	ui.Column().Style(s.Align(s.Center), s.Width(s.Fill), s.Height(s.Fill), s.Background(paper), s.TextColor(ink)).Children(func() {
 		ui.Dynamic(func() {
 			current := a.page.Get()
 			small := compact.Get()
@@ -34,7 +39,12 @@ func (a *app) view() {
 			if current != form {
 				ui.Shortcut(0, ui.KeyEscape, a.back)
 			}
-			ui.ScrollView().KeyboardDismiss().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center)).Children(func() {
+			a.toolbar(current, inset)
+			scroll := ui.ScrollView().KeyboardDismiss().Style(s.Width(s.Fill), s.Grow(1), s.Basis(0), s.MinHeight(0), s.Align(s.Center))
+			if current == result {
+				scroll.PullToRefresh(a.refreshing, a.refresh)
+			}
+			scroll.Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(560), s.Padding(12, inset, 26), s.Gap(18), s.NoShrink(true)).Children(func() {
 					switch current {
 					case form:
@@ -46,7 +56,10 @@ func (a *app) view() {
 					case failure:
 						a.failure()
 					case result:
-						a.result()
+						ui.Dynamic(func() {
+							a.revision.Get()
+							a.result()
+						})
 					}
 				})
 			})
@@ -59,46 +72,74 @@ func action(text string, icon *ui.SVG, primary bool, press func()) {
 	if primary {
 		bg, fg, border, active = teal, white, teal, s.Hex("#064E44")
 	}
-	ui.Button("").Label(text).OnClick(press).Style(row, s.Justify(s.Center), s.Padding(0, 12), s.Width(s.Fill), s.Height(54), s.Radius(15),
+	radius := float32(15)
+	if mobile.Current() == mobile.Material {
+		radius = 27
+	}
+	button := ui.Button("").Label(text).OnClick(press).Style(row, s.Justify(s.Center), s.Padding(0, 12), s.Width(s.Fill), s.Height(54), s.Radius(radius),
 		s.Background(bg), s.BorderWidth(1), s.BorderColor(border), s.Hover(s.Background(bg)), s.Pressed(s.Background(active))).Children(func() {
 		if icon != nil {
 			glyph(icon, 22, fg)
 		}
 		ui.Text(text).Style(s.FontSize(17), s.FontWeight(s.Semibold), s.TextColor(fg))
 	})
+	pressFeedback(button)
 }
 
-func (a *app) header(text string) {
-	ui.Row().Style(row, s.Gap(4)).Children(func() {
-		ui.Button("").Label("返回首页").OnClick(a.back).Style(bare, s.Width(38), s.MarginLeft(-8)).Children(func() { glyph(left, 24, teal) })
-		ui.Text(text).Style(title)
-	})
+func pressFeedback(button ui.Element) {
+	if mobile.Current() == mobile.Material {
+		mobile.Ink(button)
+	}
+}
+
+func (a *app) toolbar(current page, inset float32) {
+	if current == form {
+		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(560), s.Padding(0, inset), s.NoShrink(true)).Children(func() {
+			ui.Row().Style(row, s.Height(56), s.Width(s.Fill)).Children(func() {
+				ui.Image(mark).Style(s.Width(33), s.Height(33), s.Radius(10))
+				ui.Text("签迹").Style(title, s.FontSize(21))
+				ui.Text("SealTrace").Style(label, s.TextColor(teal), s.Grow(1))
+				helpButton := ui.Button("").Label("使用说明").OnClick(func() { a.stop(); a.page.Set(help) }).
+					Style(bare, s.Height(48), row, s.Gap(5), s.Padding(0, 2)).Children(func() {
+					glyph(question, 18, teal)
+					ui.Text("使用说明").Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(teal))
+				})
+				pressFeedback(helpButton)
+			})
+
+		})
+		return
+	}
+	heading := map[page]string{help: "使用说明", scanning: "扫描护照", checking: "核对清单", failure: "扫描未完成", result: "证书核对结果"}[current]
+	if current == result && a.card == nil {
+		heading = "吊销清单"
+	}
+	mobile.TopBar(mobile.TopBarOptions{Title: heading, Background: paper, Leading: func() {
+		height := float32(44)
+		icon := left
+		if mobile.Current() == mobile.Material {
+			height = 48
+			icon = arrowBack
+		}
+		b := ui.Button("").Label("返回首页").OnClick(a.back).Style(bare, s.Width(48), s.Height(height), s.Radius(height/2)).Children(func() { glyph(icon, 24, teal) })
+		pressFeedback(b)
+	}})
 }
 
 func (a *app) form(small bool) {
-	ui.Row().Style(row).Children(func() {
-		ui.Image(mark).Style(s.Width(33), s.Height(33), s.Radius(10))
-		ui.Text("签迹").Style(title, s.FontSize(21))
-		ui.Text("SealTrace").Style(label, s.TextColor(teal), s.Grow(1))
-		ui.Button("").Label("使用说明").OnClick(func() { a.stop(); a.page.Set(help) }).
-			Style(bare, row, s.Gap(5), s.Padding(0, 2)).Children(func() {
-			glyph(question, 18, teal)
-			ui.Text("使用说明").Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(teal))
-		})
-	})
 	hero(small)
-	var birth, expiry ui.Element
-	ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
-		ui.Row().Style(row, s.Height(30)).Children(func() {
+	number, birth, expiry := &a.fields[0], &a.fields[1], &a.fields[2]
+	ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+		ui.Row().Style(row, s.Height(44)).Children(func() {
 			ui.Text("护照信息").Style(title, s.Grow(1))
 			ui.Show(func() bool { return a.number.Get() != "" || a.birth.Get() != "" || a.expiry.Get() != "" }, func() {
-				ui.Button("清空").OnClick(func() { a.blur(); a.clear() }).Style(bare, s.FontSize(14), s.Padding(0, 5))
+				ui.Button("清空").OnClick(func() { a.blur(); a.clear() }).Style(bare, s.Height(44), s.MinWidth(48), s.FontSize(14), s.Padding(0, 5))
 			})
 		})
-		a.field("护照号码", "9 位字母或数字", a.number, nil, func() { birth.Focus() })
+		a.field("护照号码", "9 位字母或数字", a.number, number, func() { birth.Focus() })
 		ui.Row().Style(s.Width(s.Fill), s.Gap(13)).Children(func() {
-			a.field("出生日期", "YYMMDD", a.birth, &birth, func() { expiry.Focus() })
-			a.field("有效期至", "YYMMDD", a.expiry, &expiry, nil)
+			a.field("出生日期", "YYMMDD", a.birth, birth, func() { expiry.Focus() })
+			a.field("有效期至", "YYMMDD", a.expiry, expiry, nil)
 		})
 		ui.Show(func() bool { return a.warning.Get() != "" }, func() {
 			ui.Text(a.warning).Style(note, s.TextColor(red))
@@ -112,12 +153,13 @@ func (a *app) form(small bool) {
 		})
 	})
 	ui.Column().Style(s.Width(s.Fill), s.BorderColor(line), s.BorderWidth(1, 0, 0, 0), s.PaddingTop(7)).Children(func() {
-		ui.Button("").Label("查看吊销清单").OnClick(a.lookup).Style(bare, row, s.Width(s.Fill), s.Height(46), s.Gap(8)).Children(func() {
+		entry := ui.Button("").Label("查看吊销清单").OnClick(a.lookup).Style(bare, row, s.Width(s.Fill), s.Height(52), s.Radius(12), s.Gap(8)).Children(func() {
 			glyph(list, 21, teal)
 			ui.Text("查看吊销清单").Style(label, s.Grow(1), s.TextAlign(s.Start))
 			ui.Text("ICAO PKD").Style(note)
 			glyph(right, 17, muted)
 		})
+		pressFeedback(entry)
 	})
 }
 
@@ -180,9 +222,7 @@ func (a *app) field(name, hint string, value *ui.Signal[string], ref *ui.Element
 				value.Set(cleaned)
 			}
 		})
-		if ref != nil {
-			input.Ref(ref)
-		}
+		input.Ref(ref)
 		input.Label(name+"输入框").Style(s.Width(s.Fill), s.MinWidth(0), s.Height(54), s.FontSize(17), s.Background(white),
 			s.Radius(13), s.BorderWidth(1.2), s.BorderColor(line), s.Padding(0, 13), s.TextColor(ink),
 			s.Focused(s.BorderColor(teal), s.BorderWidth(1.6)))

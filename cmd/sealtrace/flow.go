@@ -25,6 +25,9 @@ const (
 // a generation so that a late NFC or network callback cannot reopen a page.
 type app struct {
 	page                  *ui.Signal[page]
+	fields                [3]ui.Element
+	refreshing            *ui.Signal[bool]
+	revision              *ui.Signal[int]
 	number, birth, expiry *ui.Signal[string]
 	warning, stage        *ui.Signal[string]
 	problem               string
@@ -40,6 +43,7 @@ type app struct {
 
 func newApp() *app {
 	return &app{
+		refreshing: ui.NewSignal(false), revision: ui.NewSignal(0),
 		page: ui.NewSignal(form), number: ui.NewSignal(""), birth: ui.NewSignal(""), expiry: ui.NewSignal(""),
 		warning: ui.NewSignal(""), stage: ui.NewSignal("waiting"),
 		read: nfc.Read,
@@ -60,6 +64,7 @@ func (a *app) clear() {
 
 func (a *app) stop() {
 	a.generation++
+	a.refreshing.Set(false)
 	if a.cancel != nil {
 		a.cancel()
 		a.cancel = nil
@@ -97,12 +102,15 @@ func (a *app) scan() {
 	number, birth, expiry := strings.ToUpper(strings.TrimSpace(a.number.Peek())), a.birth.Peek(), a.expiry.Peek()
 	switch {
 	case !core.ValidNumber(number):
+		a.fields[0].Focus()
 		a.warning.Set("护照号码需填写 9 位字母或数字。")
 		return
 	case !core.ValidDate(birth):
+		a.fields[1].Focus()
 		a.warning.Set("请检查出生日期，按年月日填写 6 位数字。")
 		return
 	case !core.ValidDate(expiry):
+		a.fields[2].Focus()
 		a.warning.Set("请检查有效期，按年月日填写 6 位数字。")
 		return
 	}
@@ -138,9 +146,24 @@ func (a *app) scan() {
 }
 
 func (a *app) lookup() {
-	card := a.card
 	a.report = core.Report{}
 	ctx, id := a.begin(checking, 16*time.Second)
+	a.fetch(ctx, id)
+}
+
+// Keep the existing results visible and the scroll position stable while refreshing.
+func (a *app) refresh() {
+	if a.page.Peek() != result || a.cancel != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 16*time.Second)
+	a.cancel = cancel
+	a.refreshing.Set(true)
+	a.fetch(ctx, a.generation)
+}
+
+func (a *app) fetch(ctx context.Context, id uint64) {
+	card := a.card
 	go func() {
 		r := a.query(ctx, card)
 		a.post(func() {
@@ -149,6 +172,7 @@ func (a *app) lookup() {
 			}
 			a.stop()
 			a.report = r
+			a.revision.Set(a.revision.Peek() + 1)
 			a.page.Set(result)
 		})
 	}()

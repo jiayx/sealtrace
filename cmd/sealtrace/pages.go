@@ -16,7 +16,7 @@ func scope() {
 }
 
 func (a *app) help() {
-	a.header("使用说明")
+
 	for i, step := range [][2]string{
 		{"填写资料页信息", "请使用本人或经持有人同意的中国内地电子护照。输入 9 位护照号码，出生日期和有效期各填 6 位数字。例如 2031 年 5 月 8 日填 310508。"},
 		{"贴近芯片", "打开 NFC，取下厚手机壳。点击扫描，将手机顶部或背面贴近护照封面、资料页或封底。感应到芯片后保持不动。"},
@@ -44,9 +44,9 @@ var steps = map[string]string{
 
 func (a *app) pending(current page) {
 	scanningNow := current == scanning
-	heading, tip, button := "核对清单", "正在连接 ICAO 的两个公开数据源。", "取消查询"
+	tip, button := "正在连接 ICAO 的两个公开数据源。", "取消查询"
 	if scanningNow {
-		heading, button = "扫描护照", "取消扫描"
+		button = "取消扫描"
 		tip = "将手机背面的 NFC 感应区贴近护照封面或资料页，感应到芯片后保持不动。"
 		if runtime.GOOS == "ios" {
 			tip = "将 iPhone 顶部贴近护照封面或资料页，感应到芯片后保持不动。"
@@ -54,7 +54,7 @@ func (a *app) pending(current page) {
 	} else if a.card != nil {
 		tip = "芯片读取完成，可以移开护照。签迹将在本机比对证书序列号。"
 	}
-	a.header(heading)
+
 	ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(20), s.Padding(32, 14)).Children(func() {
 		if scanningNow {
 			ui.Image(readerArt).Style(s.Width(220), s.Height(212))
@@ -103,7 +103,7 @@ func (a *app) failure() {
 	if !ok {
 		problem = problems["interrupted"]
 	}
-	a.header("扫描未完成")
+
 	ui.Column().Style(panel, s.Align(s.Center), s.Padding(36, 20), s.Gap(14)).Children(func() {
 		ui.Box().Style(s.Width(64), s.Height(64), s.Radius(32), s.Background(s.Hex("#FBEED7")), s.Align(s.Center), s.Justify(s.Center)).Children(func() { glyph(alert, 33, amber) })
 		ui.Text(problem[0]).Style(title)

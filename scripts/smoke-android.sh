@@ -29,7 +29,7 @@ def labels(tree):
     for node in tree.iter("node"):
         yield node.get("text", "") + node.get("content-desc", ""), node
 
-def screen(wanted):
+def screen(wanted, previous=None):
     entries = []
     for _ in range(12):
         # A cold emulator can be between windows while accessibility attaches.
@@ -43,7 +43,7 @@ def screen(wanted):
             time.sleep(1)
             continue
         entries = list(labels(tree))
-        if all(any(token in label for label, _ in entries) for token in wanted):
+        if all(any(token in label for label, _ in entries) for token in wanted) and not any(label == previous for label, _ in entries):
             return entries
         time.sleep(1)
     raise AssertionError((wanted, [label for label, _ in entries]))
@@ -57,6 +57,12 @@ home = screen(["NFC", "查看吊销清单"])
 tap(home, "查看吊销清单")
 sources = screen(["CHN_CHN.crl", "CHN.crl"])
 print([s for s,_ in sources if any(k in s for k in ("清单可用","暂无可用清单","验签通过","验签失败","下载失败"))])
+# The timestamp changes only after a new query has completed.
+before = next(s for s, _ in sources if "查询于" in s)
+time.sleep(1)
+adb("shell", "input", "swipe", "540", "510", "540", "1920", "600")
+updated = screen(["查询于", "CHN_CHN.crl", "CHN.crl"], previous=before)
+print("Pull to refresh", before, next(s for s, _ in updated if "查询于" in s))
 adb("shell","input","keyevent","KEYCODE_BACK")
 screen(["NFC","查看吊销清单"])
 PY

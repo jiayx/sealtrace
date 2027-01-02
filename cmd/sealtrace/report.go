@@ -103,11 +103,11 @@ func sourceCard(src core.Source) {
 func (a *app) result() {
 	r, lists := a.report, a.card == nil
 	info := describe(r, lists)
-	heading, refresh, done := "证书核对结果", "重新查询", "完成并清除"
+	refresh, done := "重新查询", "完成并清除"
 	if lists {
-		heading, refresh, done = "吊销清单", "刷新清单", "返回填写"
+		refresh, done = "刷新清单", "返回填写"
 	}
-	a.header(heading)
+
 	ui.Column().Style(panel, s.Background(info.background), s.BorderWidth(0)).Children(func() {
 		ui.Row().Style(row).Children(func() {
 			ui.Box().Style(s.Width(29), s.Height(29), s.Radius(15), s.Background(info.accent), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
@@ -140,14 +140,22 @@ func (a *app) result() {
 	ui.Column().Style(s.Gap(5)).Children(func() {
 		ui.Text("ICAO PKD 数据源").Style(title)
 		stamp := "时间均为 UTC"
-		if r.CheckedAt != "" {
-			stamp = "查询于 " + date(r.CheckedAt) + "  ·  " + stamp
+		if checked, err := time.Parse(time.RFC3339, r.CheckedAt); err == nil {
+			stamp = "查询于 " + checked.UTC().Format(time.DateTime) + "  ·  " + stamp
 		}
 		ui.Text(stamp).Style(note)
 	})
 	for _, src := range r.Sources {
 		sourceCard(src)
 	}
-	action(refresh, reload, true, a.lookup)
+	ui.Dynamic(func() {
+		if a.refreshing.Get() {
+			ui.Box().Style(s.Height(54), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text("正在刷新清单…").Style(label, s.TextColor(teal))
+			})
+			return
+		}
+		action(refresh, reload, true, a.refresh)
+	})
 	action(done, nil, false, func() { a.home(!lists) })
 }

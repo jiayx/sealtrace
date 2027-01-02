@@ -9,8 +9,10 @@ import (
 	"github.com/jiayx/sealtrace/icon"
 )
 
+const canvasColor = "#EFF6F2"
+
 var (
-	paper = s.Hex("#F5F7F4")
+	paper = s.Hex(canvasColor)
 	ink   = s.Hex("#162F2D")
 	muted = s.Hex("#556B67")
 	teal  = s.Hex("#07695B")
@@ -35,17 +37,18 @@ func symbol(path string) *ui.SVG {
 }
 
 var (
-	question = symbol("M9 9a3 3 0 1 1 4.5 2.6Q12 12.4 12 14M12 17h.01M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0")
-	lock     = symbol("M5 12Q5 10 7 10H17Q19 10 19 12V19Q19 21 17 21H7Q5 21 5 19ZM8 10V7a4 4 0 0 1 8 0V10M12 14V17")
-	waves    = symbol("M5 9Q8 12 5 15M9 6Q15 12 9 18M13 3Q22 12 13 21M2 12H2.1")
-	left     = symbol("M15 5L8 12L15 19")
-	right    = symbol("M9 5L16 12L9 19")
-	list     = symbol("M8 3H17L21 7V19Q21 21 19 21H8Q6 21 6 19V5Q6 3 8 3ZM10 9H16M10 13H17M10 17H14")
-	check    = symbol("M4 12L10 18L20 6")
-	alert    = symbol("M12 4V14M12 19H12.1")
-	reload   = symbol("M20 11A8 8 0 1 0 18 17M20 4V11H13")
-	shield   = symbol("M12 2L20 5V11Q20 18 12 22Q4 18 4 11V5ZM8.5 11.5L11 14L15.5 9.5")
-	cover    = coverArt()
+	question  = symbol("M9 9a3 3 0 1 1 4.5 2.6Q12 12.4 12 14M12 17h.01M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0")
+	lock      = symbol("M5 12Q5 10 7 10H17Q19 10 19 12V19Q19 21 17 21H7Q5 21 5 19ZM8 10V7a4 4 0 0 1 8 0V10M12 14V17")
+	waves     = symbol("M5 9Q8 12 5 15M9 6Q15 12 9 18M13 3Q22 12 13 21M2 12H2.1")
+	arrowBack = symbol("M20 12H4M11 5L4 12L11 19")
+	left      = symbol("M15 5L8 12L15 19")
+	right     = symbol("M9 5L16 12L9 19")
+	list      = symbol("M8 3H17L21 7V19Q21 21 19 21H8Q6 21 6 19V5Q6 3 8 3ZM10 9H16M10 13H17M10 17H14")
+	check     = symbol("M4 12L10 18L20 6")
+	alert     = symbol("M12 4V14M12 19H12.1")
+	reload    = symbol("M20 11A8 8 0 1 0 18 17M20 4V11H13")
+	shield    = symbol("M12 2L20 5V11Q20 18 12 22Q4 18 4 11V5ZM8.5 11.5L11 14L15.5 9.5")
+	cover     = coverArt()
 )
 
 func glyph(shape *ui.SVG, size float32, tint s.Color) {

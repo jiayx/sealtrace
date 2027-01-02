@@ -9,10 +9,11 @@ import (
 )
 
 func main() {
+	mygo.SystemBars.SetStyle(mygo.BarStyleDark)
 	mygo.App.WhenReady(func() {
 		app := newApp()
 		mygo.NewWindow(mygo.WindowOptions{
-			Title: "签迹", Width: 390, Height: 800, BackgroundColor: "#F5F7F4",
+			Title: "签迹", Width: 390, Height: 800, BackgroundColor: canvasColor,
 			Content: ui.View(app.view),
 		})
 		mygo.Power.OnSuspend(func() { app.home(true) })

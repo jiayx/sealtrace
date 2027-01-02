@@ -133,8 +133,9 @@ func TestSourcesAndRefresh(t *testing.T) {
 			t.Fatalf("missing %s in %q", name, tt.Texts())
 		}
 	}
+	revision := a.revision.Peek()
 	click(t, tt, "刷新清单")
-	await(t, tt, func() bool { return tt.HasText("清单可用") })
+	await(t, tt, func() bool { return a.revision.Peek() > revision && tt.HasText("清单可用") })
 	click(t, tt, "返回首页")
 	if a.page.Peek() != form || a.report.Selected != "" {
 		t.Fatal("result retained")
